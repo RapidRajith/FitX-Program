@@ -1,4 +1,3 @@
-
 # Product Requirements Document (PRD)
 **Project Name:** FitCreator (Fitness Influencer Mobile Platform)  
 **Document Version:** 1.0  
