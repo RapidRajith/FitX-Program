@@ -1,89 +1,65 @@
 # Product Requirements Document (PRD)
-**Project Name:** FitCreator (Fitness Influencer Mobile Platform)  
-**Document Version:** 1.0  
-**Target Platform:** iOS & Android (Cross-Platform Mobile Application)  
+**Project Name:** FitX-Program (Influencer Coaching & Personal Training Platform)  
+**Document Version:** 2.0  
+**Target Platform:** Android Native (Kotlin + Jetpack Compose) with Supabase (PostgreSQL + RLS + Storage)  
 
 ---
 
 ## 1. Product Vision & Objectives
-**Vision:** Empower fitness influencers to package, monetize, and deliver interactive training programs while giving trainees an intuitive, offline-capable gym companion that tracks progressive overload and nutrition.
+**Vision:** Empower a Fitness Influencer (**Admin**) to scale their coaching business by managing a team of **Coaches**, where each Coach delivers structured **4 / 8 / 12-week plans**, personalized **1-on-1 sessions**, and daily accountability (**daily gym training & food intake uploads**) to assigned **Clients** identified by unique Client IDs.
 
 **Core Objectives:**
-1. Provide creators with a structured authoring tool to publish multi-week fitness and nutrition programs.
-2. Deliver a distraction-free, real-time workout execution interface for trainees.
-3. Enforce secure subscription gating and role-based access control across all data endpoints.
-4. Ensure uninterrupted workout logging in low-connectivity gym environments.
+1. Model a strict three-tier organizational hierarchy: **Admin (Fitness Influencer) $\rightarrow$ Coaches $\rightarrow$ Clients**.
+2. Assign every Client a unique **Client ID** (e.g., `FX-CL-1001`) linked to their Coach and Admin.
+3. Enable Coaches to schedule **1-on-1 coaching sessions** and prescribe **4-, 8-, or 12-week training plans** tailored to each Client's requirements.
+4. Provide Clients with a dedicated **Daily Upload** workflow to submit daily **gym training sessions** (exercises, sets/reps/weights, duration, RPE, video/photo) and **daily food intake** (meal type, items, calories, macros, water, meal photo), with Coach feedback.
+5. Enforce role-based data isolation via PostgreSQL Row-Level Security (RLS) and support offline-first reliability for gym environments.
 
 ---
 
-## 2. User Personas & Roles
-* **Trainee (Standard User):** Seeks structured workout plans from trusted fitness influencers, logs weights/reps at the gym, tracks body metrics, and interacts in program Q&As.
-* **Influencer (Creator):** Verified fitness coach who builds multi-week workout routines, uploads exercise demonstration videos, sets macro guidelines, and monetizes programs.
-* **Administrator:** Platform moderator who verifies creator accounts, oversees reported community content, and monitors system health.
+## 2. User Personas & Role Hierarchy
+* **Admin (Fitness Influencer):** Owns and runs the fitness program brand; onboards and manages Coaches working under them; assigns or reassigns Clients; monitors active 4/8/12-week plans and program-wide adherence.
+* **Coach:** Works under an Admin; manages an assigned roster of personal training Clients; books **1-on-1 sessions** based on client requirements; creates and assigns **4 / 8 / 12-week plans**; reviews daily gym and food uploads and provides coaching feedback.
+* **Client (Trainee):** Assigned to a Coach under an Admin with a unique **Client ID** (`FX-CL-XXXX`); signs in to view their active plan, upcoming 1-on-1 sessions, and coach feedback; uploads daily gym sessions and daily food intake.
 
 ---
 
-## 3. Core Database Entities (High-Level Schema)
-* `Users`: `id`, `email`, `role` (`trainee`, `influencer`, `admin`), `full_name`, `avatar_url`, `created_at`
-* `Trainee_Profiles`: `user_id`, `goal`, `experience_level`, `weight_kg`, `height_cm`, `available_equipment[]`
-* `Influencer_Profiles`: `user_id`, `bio`, `specialties[]`, `is_verified`, `social_links`
-* `Programs`: `id`, `influencer_id`, `title`, `description`, `duration_weeks`, `difficulty`, `price_cents`, `billing_type` (`one_time`, `subscription`), `is_published`
-* `Program_Days`: `id`, `program_id`, `week_number`, `day_number`, `title`, `is_rest_day`
-* `Exercises`: `id`, `influencer_id`, `name`, `muscle_group`, `video_url`, `form_cues`
-* `Day_Exercises`: `id`, `program_day_id`, `exercise_id`, `order_index`, `target_sets`, `target_reps`, `rest_seconds`, `notes`
-* `Subscriptions`: `id`, `trainee_id`, `program_id`, `status` (`active`, `expired`, `canceled`), `expires_at`
-* `Workout_Logs`: `id`, `trainee_id`, `program_day_id`, `started_at`, `completed_at`, `sync_status`
-* `Set_Logs`: `id`, `workout_log_id`, `day_exercise_id`, `set_number`, `weight_kg`, `reps_completed`, `rpe`
+## 3. Core Database Entities (PostgreSQL / Supabase)
+* `admins`: `id`, `auth_user_id`, `full_name`, `brand_name`, `email`, `created_at`
+* `coaches`: `id`, `admin_id`, `auth_user_id`, `full_name`, `specialty`, `email`, `is_active`, `created_at`
+* `clients`: `id`, `admin_id`, `coach_id`, `auth_user_id`, `client_code` (unique, e.g., `FX-CL-1001`), `full_name`, `goal`, `requirements_notes`, `created_at`
+* `training_plans`: `id`, `coach_id`, `client_id`, `title`, `duration_weeks` (`4 | 8 | 12`), `start_date`, `goal_focus`, `status`, `created_at`
+* `plan_days`: `id`, `plan_id`, `week_number`, `day_number`, `title`, `workout_summary`, `target_calories`, `target_protein_g`, `is_rest_day`
+* `one_on_one_sessions`: `id`, `coach_id`, `client_id`, `scheduled_at`, `duration_minutes`, `focus_topic`, `client_requirements`, `meeting_location`, `status`
+* `daily_gym_uploads`: `id`, `client_id`, `plan_day_id`, `session_date`, `workout_title`, `exercises_summary`, `duration_minutes`, `effort_rpe`, `media_url`, `notes`, `coach_feedback`, `created_at`
+* `daily_food_uploads`: `id`, `client_id`, `log_date`, `meal_type` (`breakfast | lunch | dinner | snack`), `food_items`, `calories`, `protein_g`, `carbs_g`, `fats_g`, `water_liters`, `photo_url`, `notes`, `coach_feedback`, `created_at`
 
 ---
 
 ## 4. Phased Functional Requirements
 
-### Phase 1: Foundation, Auth & System Architecture (Weeks 1–3)
-**Goal:** Establish project infrastructure, database schema, authentication, and role-based onboarding.
+### Phase 1: Foundation, Hierarchy Schema & Domain Layer *(Implemented)*
+* **FR-1.1 Role-Based Entry:** Users can authenticate/select their workspace by role (`Admin`, `Coach`, or `Client` via unique `client_code`).
+* **FR-1.2 Admin Roster Management:** Admin can add Coaches under their brand and create/assign Clients with auto-generated unique Client IDs (`FX-CL-XXXX`).
+* **FR-1.3 Row-Level Security (RLS):** Database policies isolate data so Admins see only their organization, Coaches access only their assigned Clients, and Clients access only their own plans, 1-on-1 sessions, and daily uploads.
 
-* **FR-1.1 User Registration & Login:** Users shall register and authenticate via email/password and OAuth (Google/Apple) with persistent session tokens.
-* **FR-1.2 Role Selection & Onboarding:**
-  * Trainees shall complete an onboarding wizard capturing primary fitness goal, experience level, body metrics, and equipment access.
-  * Influencers shall submit a creator profile setup including bio, certifications, and social handles (pending Admin verification).
-* **FR-1.3 Role-Based Access Control (RBAC):** Database row-level security policies shall prevent unauthorized read/write operations across `trainee`, `influencer`, and `admin` roles.
-* **FR-1.4 Admin Verification Portal (Basic):** Admins shall have a dedicated view to approve or reject pending Influencer profiles.
+### Phase 2: Core Coaching Flows & Daily Uploads *(Implemented locally in Kotlin/Compose)*
+* **FR-2.1 4 / 8 / 12-Week Plan Assignment (Coach):** Coaches can create and assign structured `4`, `8`, or `12`-week training plans to any of their assigned Clients.
+* **FR-2.2 1-on-1 Session Scheduling (Coach):** Coaches can schedule 1-on-1 coaching sessions specifying date/time, duration, focus topic, and client requirements.
+* **FR-2.3 Client Portal:** Clients view their unique Client ID, assigned Coach, active 4/8/12-week plan progress, upcoming 1-on-1 sessions, and Coach feedback.
+* **FR-2.4 Daily Gym Session Upload (Client):** Clients log workout title, exercises/sets/reps/weights summary, duration, RPE (1–10), optional video/photo attachment, and form-check notes.
+* **FR-2.5 Daily Food Intake Upload (Client):** Clients log meal type (`Breakfast`, `Lunch`, `Dinner`, `Snack`), food items, calories, protein/carbs/fats (g), water intake (L), optional meal photo, and notes.
+* **FR-2.6 Coach Review & Feedback:** Coaches inspect daily gym and food uploads from assigned Clients and save feedback per entry.
 
-### Phase 2: Core MVP — Program Builder & Active Workout Player (Weeks 4–7)
-**Goal:** Deliver the end-to-end core loop: Creator publishes a program $\rightarrow$ Trainee enrolls $\rightarrow$ Trainee executes and logs a workout.
+### Phase 3: Live Supabase Sync, Media Upload & Notifications *(In Preparation / Post-Android Studio)*
+* **FR-3.1 Live Auth & PostgREST Sync:** Replace local `InMemoryFitXRepository` with `SupabaseFitXRepository` using `supabase-kt` Auth, PostgREST, and Storage.
+* **FR-3.2 Media Attachments:** Integrate Android `PickVisualMedia` to upload workout clips (`gym-session-media` bucket) and meal photos (`daily-food-photos` bucket) with signed URL access.
+* **FR-3.3 Daily Macro Aggregation & Reminders:** Automatically compute daily calorie/macro totals and notify Clients of upcoming 1-on-1 sessions and Coach feedback.
 
-* **FR-2.1 Exercise Video Library (Influencer):** Influencers shall upload short vertical/square demonstration videos (MP4, max 60s) with muscle group tags and text form cues.
-* **FR-2.2 Multi-Week Program Builder (Influencer):** Influencers shall create programs organized by `Weeks` $\rightarrow$ `Days`, assigning exercises with prescribed `Sets`, `Rep Ranges`, `Rest Duration`, and `Tempo/Notes`.
-* **FR-2.3 Program Discovery & Catalog (Trainee):** Trainees shall browse published programs with search and filters (Goal, Duration, Difficulty, Equipment).
-* **FR-2.4 Program Enrollment & Calendar View (Trainee):** Enrolled trainees shall view a structured week-by-week calendar showing completed, upcoming, and rest days.
-* **FR-2.5 Active Workout Player (Trainee):**
-  * Display looping exercise demonstration video alongside target sets/reps and previous session history (e.g., *"Last time: 60kg $\times$ 10"*).
-  * Allow real-time input of actual `Weight` and `Reps` per set with a single-tap completion checkbox.
-  * Trigger an automatic countdown rest timer upon completing a set, with $+15\text{s} / -15\text{s}$ adjustments and audio/haptic alerts.
-  * Provide an "Exercise Swap" modal suggesting alternative movements targeting the same muscle group.
-
-### Phase 3: Engagement, Nutrition & Monetization (Weeks 8–10)
-**Goal:** Add retention drivers, analytical feedback loops, nutrition tools, and subscription paywalls.
-
-* **FR-3.1 Trainee Progress & PR Analytics:**
-  * Auto-calculate Personal Records (1RM estimates and max weight lifted) per exercise.
-  * Display line charts for body weight trends, weekly workout volume, and adherence streaks.
-* **FR-3.2 Influencer Creator Dashboard:** Display total active subscribers, program completion rates, and week-by-week user drop-off metrics.
-* **FR-3.3 Nutrition & Macro Module:**
-  * Built-in BMR/TDEE macro calculator tailored to the trainee's onboarding metrics and active program goals.
-  * Support for influencers to attach downloadable PDF meal guides and daily macro targets to programs.
-* **FR-3.4 Monetization & Paywall Gating (Sandbox):**
-  * Influencers can mark programs as `Free` or `Paid` (one-time unlock or monthly subscription).
-  * Integrate Stripe Test Mode checkout sheet; restrict `Day_Exercises` API responses for paid programs unless an active `Subscriptions` record exists.
-* **FR-3.5 Program Community Q&A:** Program-specific discussion threads where trainees can ask form/routine questions and influencers receive a highlighted "Creator" badge on replies.
-
-### Phase 4: Offline Sync, Testing & Production Polish (Weeks 11–13)
-**Goal:** Harden reliability for real-world gym usage and validate software quality through automated testing.
-
-* **FR-4.1 Offline Workout Caching:** Trainees can pre-download an entire program week (metadata + compressed exercise video loops) to local device storage.
-* **FR-4.2 Offline Log Queue & Conflict Resolution:** When offline, `Workout_Logs` and `Set_Logs` save to local SQLite/storage and automatically batch-sync to the backend when network connectivity is restored.
-* **FR-4.3 Background Timer Resilience:** Rest timers shall calculate remaining time using system timestamps so lock-screen or background app switching does not drift or reset the countdown.
-* **FR-4.4 Push Notifications:** Scheduled workout reminders, rest-timer completion alerts, and influencer announcement broadcasts.
+### Phase 4: Offline-First Queue, Timers & Analytics *(Planned)*
+* **FR-4.1 Offline Upload Queue:** Persist daily gym and food uploads locally in Room/SQLite when gym connectivity drops and batch-sync upon reconnection.
+* **FR-4.2 Background-Resilient Rest Timer:** Calculate remaining rest seconds via `targetEndTimeMillis - System.currentTimeMillis()` so lock-screen or background switching never drifts.
+* **FR-4.3 Adherence & Progress Dashboards:** Show weekly workout completion, calorie/protein consistency, and client drop-off analytics for Coaches and Admins.
 
 ---
 
@@ -91,16 +67,15 @@
 
 | Category | Requirement Specification |
 | :--- | :--- |
-| **Performance** | Exercise demonstration videos must begin playback within $< 1.5\text{ seconds}$ on a standard 4G connection via adaptive bitrate streaming or local pre-caching. |
-| **Reliability & Offline** | 100% of active workout logging actions (logging sets, running timers) must function with zero network connectivity without data loss. |
-| **Security** | All API traffic encrypted via TLS 1.3; media URLs signed or token-gated to prevent unauthorized scraping of paid influencer videos; passwords hashed via bcrypt/Argon2. |
-| **Usability** | Active workout player controls (weight incrementers, set checkboxes, timer skip) must feature large touch targets ($\ge 44 \times 44\text{ dp}$) suitable for one-handed use during exercise. |
-| **Maintainability** | Codebase structured with modular separation (UI components, state hooks, API service layer) with $\ge 70\%$ unit test coverage on workout logging, PR calculation, and offline sync logic. |
+| **Security & RBAC** | Every PostgreSQL table enforces RLS (`admin_id`, `coach_id`, `client_id` scoping); Storage buckets restrict uploads/reads to the owning Client and their assigned Coach/Admin. |
+| **Offline Reliability** | Clients must be able to queue daily gym sessions and meal logs offline without data loss and reconcile timestamps on reconnect. |
+| **Usability** | Material 3 Jetpack Compose UI with clear role separation and accessible touch targets ($\ge 48 \times 48\text{ dp}$ on primary actions). |
+| **Maintainability** | Clean separation across `domain/` (models, repository contract, pure use cases), `data/` (local/offline queue & remote DTOs), and `ui/` (Compose screens & ViewModel), with unit tests covering domain and repository logic. |
 
 ---
 
-## 6. Acceptance Criteria & Definition of Done (Semester Demo)
-A feature is considered complete when:
-1. Code is merged into the main branch with zero critical linter or build errors.
-2. Backend RBAC rules are verified via negative test cases (e.g., an unsubscribed user attempting to fetch paid workout days receives a `403 Forbidden` response).
-3. End-to-end user flows work smoothly on both iOS and Android simulators/devices, including an airplane-mode workout logging demonstration.
+## 6. Acceptance Criteria & Definition of Done
+1. Admin can add Coaches and assign Clients with unique `FX-CL-XXXX` Client IDs.
+2. Coach sees only their assigned Clients, can assign `4`, `8`, or `12`-week plans, can book 1-on-1 sessions, and can leave feedback on daily uploads.
+3. Client can log in via Client ID and submit both **Daily Gym Training** and **Daily Food Intake** uploads, with Coach feedback visible in their feed.
+4. All schema constraints, RLS policies, and domain unit tests pass cleanly.
