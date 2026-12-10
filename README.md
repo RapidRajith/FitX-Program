@@ -14,16 +14,21 @@ A coaching-hierarchy fitness platform where an **Admin (Fitness Influencer)** ru
 
 ```text
 FitX-Program/
+├── .gitignore
 ├── README.md
 ├── product_requirements_document_prd.md
 ├── project_overview_architecture.md
 ├── docs/
 │   └── implementation_plan.md                  # 4-phase execution plan (Admin -> Coach -> Client)
 │
-├── supabase/                                   # PostgreSQL schema & Row-Level Security
+├── scripts/
+│   └── verify_schema_and_flows.py            # Local Python + SQLite verification suite
+│
+├── supabase/                                   # PostgreSQL schema, storage & Row-Level Security
 │   ├── migrations/
 │   │   ├── 0001_hierarchy_roles.sql            # admins, coaches, clients, plans (4/8/12w), 1-on-1s, daily uploads
-│   │   └── 0002_rls_policies.sql               # Role-isolated RLS policies
+│   │   ├── 0002_rls_policies.sql               # Role-isolated RLS policies
+│   │   └── 0003_storage_and_views.sql          # Storage buckets, storage RLS & daily_macro_summary view
 │   └── seed.sql                                # Sample Influencer Admin, Coaches, Clients & logs
 │
 └── apps/
@@ -45,10 +50,17 @@ FitX-Program/
                 │       ├── MainActivity.kt
                 │       ├── domain/
                 │       │   ├── model/Models.kt                 # Hierarchy, 4/8/12w plans, 1-on-1s, gym & food logs
-                │       │   └── repository/FitXRepository.kt    # Repository interface
+                │       │   ├── repository/FitXRepository.kt    # Repository interface
+                │       │   └── usecase/
+                │       │       ├── MacroSummaryCalculator.kt   # Daily calorie/macro/water aggregation
+                │       │       └── RestTimerState.kt           # Timestamp-based background-resilient rest timer
                 │       ├── data/
-                │       │   ├── local/InMemoryFitXRepository.kt # Seeded local repo for immediate testing
-                │       │   └── remote/SupabaseConfig.kt        # Phase 3 Supabase config & bucket/table constants
+                │       │   ├── local/
+                │       │   │   ├── InMemoryFitXRepository.kt   # Seeded local repo for immediate testing
+                │       │   │   └── OfflineUploadQueue.kt       # Offline-first gym/food sync queue
+                │       │   └── remote/
+                │       │       ├── SupabaseConfig.kt           # Phase 3 Supabase config & bucket/table constants
+                │       │       └── SupabaseDtoMappers.kt       # PostgreSQL DTOs & domain mappers
                 │       └── ui/
                 │           ├── FitXViewModel.kt
                 │           ├── theme/Theme.kt
@@ -61,7 +73,8 @@ FitX-Program/
                 │                   ├── ClientHomeScreen.kt
                 │                   └── DailyUploadScreen.kt    # Daily gym session & daily food intake upload
                 └── test/java/com/fitx/program/
-                    └── FitXRepositoryTest.kt                   # JUnit tests for hierarchy, plans & daily logs
+                    ├── FitXRepositoryTest.kt                   # JUnit tests for hierarchy, plans & daily logs
+                    └── FitXDomainLogicTest.kt                  # Unit tests for macros, rest timer, queue & DTOs
 ```
 
 ---
