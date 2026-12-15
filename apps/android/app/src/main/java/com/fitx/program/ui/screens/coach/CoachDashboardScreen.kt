@@ -321,7 +321,7 @@ private fun ScheduleSessionDialog(
     onDismiss: () -> Unit,
     onConfirm: (String, Int, String, String) -> Unit
 ) {
-    var dateTime by remember { mutableStateOf("2026-12-10 18:00") }
+    var dateTime by remember { mutableStateOf("${java.time.LocalDate.now().plusDays(1)} 18:00") }
     var duration by remember { mutableStateOf("45") }
     var topic by remember { mutableStateOf("1-on-1 Form & Plan Check-In") }
     var req by remember { mutableStateOf(client.requirementsNotes) }
@@ -331,7 +331,10 @@ private fun ScheduleSessionDialog(
         title = { Text("Book 1-on-1 · ${client.fullName}") },
         text = {
             Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
-                OutlinedTextField(value = dateTime, onValueChange = { dateTime = it }, label = { Text("Date & Time") })
+                OutlinedTextField(
+                    value = dateTime, onValueChange = { dateTime = it }, label = { Text("Date & Time") },
+                    supportingText = { Text("YYYY-MM-DD HH:MM, local time") }
+                )
                 OutlinedTextField(value = duration, onValueChange = { duration = it }, label = { Text("Minutes") })
                 OutlinedTextField(value = topic, onValueChange = { topic = it }, label = { Text("Focus Topic") })
                 OutlinedTextField(value = req, onValueChange = { req = it }, label = { Text("Client Requirements") })

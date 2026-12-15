@@ -19,10 +19,11 @@ import java.time.LocalDate
 import java.util.UUID
 
 /**
- * Seeded in-memory repository for Phase 1-2 local execution and Android Studio previewing.
- * Phase 3 swaps this behind [FitXRepository] with Supabase + Room persistence.
+ * Runs the local coaching flows. Android supplies a SQLite store, while unit tests can use
+ * the same behavior without a database.
  */
-class InMemoryFitXRepository : FitXRepository {
+class InMemoryFitXRepository internal constructor(private val store: FitXLocalStore?) : FitXRepository {
+    constructor() : this(null)
 
     private val defaultAdmin = AdminProfile(
         id = "admin-1",
@@ -180,6 +181,26 @@ class InMemoryFitXRepository : FitXRepository {
     private val _currentSession = MutableStateFlow<AppSession?>(null)
     override val currentSession: StateFlow<AppSession?> = _currentSession.asStateFlow()
 
+    init {
+        store?.loadOrSeed(
+            FitXLocalData(
+                _admin.value, _coaches.value, _clients.value, _plans.value,
+                _sessions.value, _gymUploads.value, _foodUploads.value
+            )
+        )?.let { data ->
+            _admin.value = data.admin
+            _coaches.value = data.coaches
+            _clients.value = data.clients
+            _plans.value = data.plans
+            _sessions.value = data.sessions
+            _gymUploads.value = data.gymUploads
+            _foodUploads.value = data.foodUploads
+            nextClientSeq = (_clients.value.maxOfOrNull {
+                it.clientCode.removePrefix("FX-CL-").toIntOrNull() ?: 0
+            } ?: 0).coerceAtLeast(1003) + 1
+        }
+    }
+
     override fun signInAsAdmin() {
         _currentSession.value = AppSession(
             role = UserRole.ADMIN,
@@ -213,27 +234,30 @@ class InMemoryFitXRepository : FitXRepository {
         _currentSession.value = null
     }
 
+    @Synchronized
     override fun addCoach(fullName: String, specialty: String, email: String): CoachProfile {
         val created = CoachProfile(
-            id = "coach-${UUID.randomUUID().toString().take(8)}",
+            id = "coach-${UUID.randomUUID()}",
             adminId = _admin.value.id,
             fullName = fullName.trim(),
             specialty = specialty.trim().ifEmpty { "Personal Training" },
             email = email.trim()
         )
+        store?.save(created)
         _coaches.value = _coaches.value + created
         return created
     }
 
+    @Synchronized
     override fun addClient(
         coachId: String,
         fullName: String,
         goal: String,
         requirementsNotes: String
     ): ClientProfile {
-        val code = "FX-CL-${nextClientSeq++}"
+        val code = "FX-CL-$nextClientSeq"
         val created = ClientProfile(
-            id = "client-${UUID.randomUUID().toString().take(8)}",
+            id = "client-${UUID.randomUUID()}",
             adminId = _admin.value.id,
             coachId = coachId,
             clientCode = code,
@@ -241,16 +265,20 @@ class InMemoryFitXRepository : FitXRepository {
             goal = goal.trim(),
             requirementsNotes = requirementsNotes.trim()
         )
+        store?.save(created)
+        nextClientSeq++
         _clients.value = _clients.value + created
         return created
     }
 
+    @Synchronized
     override fun reassignClient(clientId: String, newCoachId: String) {
-        _clients.value = _clients.value.map { client ->
-            if (client.id == clientId) client.copy(coachId = newCoachId) else client
-        }
+        val updated = _clients.value.firstOrNull { it.id == clientId }?.copy(coachId = newCoachId) ?: return
+        store?.save(updated)
+        _clients.value = _clients.value.map { if (it.id == clientId) updated else it }
     }
 
+    @Synchronized
     override fun assignTrainingPlan(
         coachId: String,
         clientId: String,
@@ -259,7 +287,7 @@ class InMemoryFitXRepository : FitXRepository {
         goalFocus: String
     ): TrainingPlan {
         val created = TrainingPlan(
-            id = "plan-${UUID.randomUUID().toString().take(8)}",
+            id = "plan-${UUID.randomUUID()}",
             coachId = coachId,
             clientId = clientId,
             title = title.trim(),
@@ -268,10 +296,12 @@ class InMemoryFitXRepository : FitXRepository {
             startDate = LocalDate.now().toString(),
             currentWeek = 1
         )
+        store?.save(created)
         _plans.value = listOf(created) + _plans.value
         return created
     }
 
+    @Synchronized
     override fun scheduleOneOnOneSession(
         coachId: String,
         clientId: String,
@@ -281,7 +311,7 @@ class InMemoryFitXRepository : FitXRepository {
         clientRequirements: String
     ): OneOnOneSession {
         val created = OneOnOneSession(
-            id = "session-${UUID.randomUUID().toString().take(8)}",
+            id = "session-${UUID.randomUUID()}",
             coachId = coachId,
             clientId = clientId,
             scheduledDateTime = scheduledDateTime.trim(),
@@ -289,10 +319,12 @@ class InMemoryFitXRepository : FitXRepository {
             focusTopic = focusTopic.trim(),
             clientRequirements = clientRequirements.trim()
         )
+        store?.save(created)
         _sessions.value = listOf(created) + _sessions.value
         return created
     }
 
+    @Synchronized
     override fun submitDailyGymUpload(
         clientId: String,
         workoutTitle: String,
@@ -303,7 +335,7 @@ class InMemoryFitXRepository : FitXRepository {
         notes: String
     ): DailyGymUpload {
         val created = DailyGymUpload(
-            id = "gym-${UUID.randomUUID().toString().take(8)}",
+            id = "gym-${UUID.randomUUID()}",
             clientId = clientId,
             date = LocalDate.now().toString(),
             workoutTitle = workoutTitle.trim(),
@@ -313,10 +345,12 @@ class InMemoryFitXRepository : FitXRepository {
             mediaUri = mediaUri?.takeIf { it.isNotBlank() },
             notes = notes.trim()
         )
+        store?.save(created)
         _gymUploads.value = listOf(created) + _gymUploads.value
         return created
     }
 
+    @Synchronized
     override fun submitDailyFoodUpload(
         clientId: String,
         mealType: MealType,
@@ -330,7 +364,7 @@ class InMemoryFitXRepository : FitXRepository {
         notes: String
     ): DailyFoodUpload {
         val created = DailyFoodUpload(
-            id = "food-${UUID.randomUUID().toString().take(8)}",
+            id = "food-${UUID.randomUUID()}",
             clientId = clientId,
             date = LocalDate.now().toString(),
             mealType = mealType,
@@ -339,23 +373,28 @@ class InMemoryFitXRepository : FitXRepository {
             proteinGrams = proteinGrams.coerceAtLeast(0),
             carbsGrams = carbsGrams.coerceAtLeast(0),
             fatsGrams = fatsGrams.coerceAtLeast(0),
-            waterLiters = waterLiters.coerceAtLeast(0.0),
+            waterLiters = waterLiters.takeIf { it.isFinite() }?.coerceAtLeast(0.0) ?: 0.0,
             photoUri = photoUri?.takeIf { it.isNotBlank() },
             notes = notes.trim()
         )
+        store?.save(created)
         _foodUploads.value = listOf(created) + _foodUploads.value
         return created
     }
 
+    @Synchronized
     override fun addGymUploadFeedback(uploadId: String, feedback: String) {
-        _gymUploads.value = _gymUploads.value.map { upload ->
-            if (upload.id == uploadId) upload.copy(coachFeedback = feedback.trim()) else upload
-        }
+        val updated = _gymUploads.value.firstOrNull { it.id == uploadId }
+            ?.copy(coachFeedback = feedback.trim()) ?: return
+        store?.save(updated)
+        _gymUploads.value = _gymUploads.value.map { if (it.id == uploadId) updated else it }
     }
 
+    @Synchronized
     override fun addFoodUploadFeedback(uploadId: String, feedback: String) {
-        _foodUploads.value = _foodUploads.value.map { upload ->
-            if (upload.id == uploadId) upload.copy(coachFeedback = feedback.trim()) else upload
-        }
+        val updated = _foodUploads.value.firstOrNull { it.id == uploadId }
+            ?.copy(coachFeedback = feedback.trim()) ?: return
+        store?.save(updated)
+        _foodUploads.value = _foodUploads.value.map { if (it.id == uploadId) updated else it }
     }
 }

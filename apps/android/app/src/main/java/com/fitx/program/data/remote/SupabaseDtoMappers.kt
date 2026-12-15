@@ -8,15 +8,18 @@ import com.fitx.program.domain.model.OneOnOneSession
 import com.fitx.program.domain.model.PlanDuration
 import com.fitx.program.domain.model.SessionStatus
 import com.fitx.program.domain.model.TrainingPlan
+import kotlinx.serialization.SerialName
+import kotlinx.serialization.Serializable
 
+@Serializable
 data class ClientDto(
     val id: String,
-    val adminId: String,
-    val coachId: String,
-    val clientCode: String,
-    val fullName: String,
+    @SerialName("admin_id") val adminId: String,
+    @SerialName("coach_id") val coachId: String,
+    @SerialName("client_code") val clientCode: String,
+    @SerialName("full_name") val fullName: String,
     val goal: String,
-    val requirementsNotes: String
+    @SerialName("requirements_notes") val requirementsNotes: String
 ) {
     fun toDomain() = ClientProfile(
         id = id,
@@ -29,14 +32,15 @@ data class ClientDto(
     )
 }
 
+@Serializable
 data class TrainingPlanDto(
     val id: String,
-    val coachId: String,
-    val clientId: String,
+    @SerialName("coach_id") val coachId: String,
+    @SerialName("client_id") val clientId: String,
     val title: String,
-    val durationWeeks: Int,
-    val goalFocus: String,
-    val startDate: String
+    @SerialName("duration_weeks") val durationWeeks: Int,
+    @SerialName("goal_focus") val goalFocus: String,
+    @SerialName("start_date") val startDate: String
 ) {
     fun toDomain(): TrainingPlan {
         val duration = PlanDuration.entries.firstOrNull { it.weeks == durationWeeks }
@@ -53,15 +57,16 @@ data class TrainingPlanDto(
     }
 }
 
+@Serializable
 data class OneOnOneSessionDto(
     val id: String,
-    val coachId: String,
-    val clientId: String,
-    val scheduledAt: String,
-    val durationMinutes: Int,
-    val focusTopic: String,
-    val clientRequirements: String,
-    val meetingLocation: String,
+    @SerialName("coach_id") val coachId: String,
+    @SerialName("client_id") val clientId: String,
+    @SerialName("scheduled_at") val scheduledAt: String,
+    @SerialName("duration_minutes") val durationMinutes: Int,
+    @SerialName("focus_topic") val focusTopic: String,
+    @SerialName("client_requirements") val clientRequirements: String,
+    @SerialName("meeting_location") val meetingLocation: String,
     val status: String
 ) {
     fun toDomain(): OneOnOneSession {
@@ -82,17 +87,18 @@ data class OneOnOneSessionDto(
     }
 }
 
+@Serializable
 data class DailyGymUploadDto(
     val id: String,
-    val clientId: String,
-    val sessionDate: String,
-    val workoutTitle: String,
-    val exercisesSummary: String,
-    val durationMinutes: Int,
-    val effortRpe: Int,
-    val mediaUrl: String?,
+    @SerialName("client_id") val clientId: String,
+    @SerialName("session_date") val sessionDate: String,
+    @SerialName("workout_title") val workoutTitle: String,
+    @SerialName("exercises_summary") val exercisesSummary: String,
+    @SerialName("duration_minutes") val durationMinutes: Int,
+    @SerialName("effort_rpe") val effortRpe: Int?,
+    @SerialName("media_url") val mediaUrl: String?,
     val notes: String,
-    val coachFeedback: String
+    @SerialName("coach_feedback") val coachFeedback: String
 ) {
     fun toDomain() = DailyGymUpload(
         id = id,
@@ -101,27 +107,28 @@ data class DailyGymUploadDto(
         workoutTitle = workoutTitle,
         exercisesSummary = exercisesSummary,
         durationMinutes = durationMinutes,
-        effortRpe = effortRpe,
+        effortRpe = effortRpe ?: 0,
         mediaUri = mediaUrl,
         notes = notes,
         coachFeedback = coachFeedback
     )
 }
 
+@Serializable
 data class DailyFoodUploadDto(
     val id: String,
-    val clientId: String,
-    val logDate: String,
-    val mealType: String,
-    val foodItems: String,
+    @SerialName("client_id") val clientId: String,
+    @SerialName("log_date") val logDate: String,
+    @SerialName("meal_type") val mealType: String,
+    @SerialName("food_items") val foodItems: String,
     val calories: Int,
-    val proteinG: Int,
-    val carbsG: Int,
-    val fatsG: Int,
-    val waterLiters: Double,
-    val photoUrl: String?,
+    @SerialName("protein_g") val proteinG: Int,
+    @SerialName("carbs_g") val carbsG: Int,
+    @SerialName("fats_g") val fatsG: Int,
+    @SerialName("water_liters") val waterLiters: Double,
+    @SerialName("photo_url") val photoUrl: String?,
     val notes: String,
-    val coachFeedback: String
+    @SerialName("coach_feedback") val coachFeedback: String
 ) {
     fun toDomain(): DailyFoodUpload {
         val parsedMeal = MealType.entries.firstOrNull {

@@ -56,7 +56,8 @@ FitX-Program/
                 │       │       └── RestTimerState.kt           # Timestamp-based background-resilient rest timer
                 │       ├── data/
                 │       │   ├── local/
-                │       │   │   ├── InMemoryFitXRepository.kt   # Seeded local repo for immediate testing
+                │       │   │   ├── FitXDatabase.kt             # Device-local SQLite storage
+                │       │   │   ├── InMemoryFitXRepository.kt   # Local coaching flows with demo seed data
                 │       │   │   └── OfflineUploadQueue.kt       # Offline-first gym/food sync queue
                 │       │   └── remote/
                 │       │       ├── SupabaseConfig.kt           # Phase 3 Supabase config & bucket/table constants
@@ -88,3 +89,20 @@ FitX-Program/
    - Log in as **Admin (Fitness Influencer)** to add coaches and assign clients (auto-generates unique `FX-CL-XXXX` Client IDs).
    - Log in as a **Coach** to schedule **1-on-1 sessions**, assign **4 / 8 / 12-week plans**, and review client uploads.
    - Log in as a **Client** (e.g., `FX-CL-1001`) to view plans/sessions and upload **daily gym training** and **daily food intake**.
+
+The local demo creates a SQLite database on first launch and seeds it with demo records. Coaches, clients, plans, sessions, gym and food logs, and feedback stay available after the app restarts.
+
+### Supabase coaching workspace
+
+Apply the SQL files in `supabase/migrations/` in order. Create a user in Supabase Auth and link its user ID to an `admins.auth_user_id` profile. Add the project connection values to the ignored `apps/android/local.properties` file alongside the Android SDK settings:
+
+```properties
+supabase.url=https://your-project-ref.supabase.co
+supabase.publishableKey=sb_publishable_your_key
+```
+
+Rebuild the app to enable **FitX sign-in**. The signed-in account's role determines its workspace. Admins can add coaches and clients, coaches can assign plans, schedule sessions, and give feedback, and clients can submit gym and food logs. **Refresh** fetches records saved on other devices.
+
+New coach and client roster entries initially have an empty `auth_user_id`. To activate sign-in, create or invite the person under **Authentication → Users**, then copy that user's UID to the matching row's `auth_user_id` in **Table Editor**. Use the coach's email or the client's generated Client ID to locate the correct row. Coaches and clients then sign in using their Supabase email and password.
+
+**Open local demo** opens the SQLite coaching workflows. Media attachments and automatic offline sync are outside the cloud workflow for now.

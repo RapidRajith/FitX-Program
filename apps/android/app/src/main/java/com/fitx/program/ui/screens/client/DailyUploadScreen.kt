@@ -43,15 +43,15 @@ import kotlinx.coroutines.launch
 @Composable
 fun DailyUploadScreen(
     client: ClientProfile,
-    onSubmitGymUpload: (
+    onSubmitGymUpload: suspend (
         workoutTitle: String,
         exercisesSummary: String,
         durationMinutes: Int,
         effortRpe: Int,
         mediaUri: String?,
         notes: String
-    ) -> Unit,
-    onSubmitFoodUpload: (
+    ) -> Boolean,
+    onSubmitFoodUpload: suspend (
         mealType: MealType,
         foodItems: String,
         calories: Int,
@@ -61,10 +61,12 @@ fun DailyUploadScreen(
         waterLiters: Double,
         photoUri: String?,
         notes: String
-    ) -> Unit,
-    onBack: () -> Unit
+    ) -> Boolean,
+    onBack: () -> Unit,
+    cloudMode: Boolean = false
 ) {
     var selectedTab by remember { mutableIntStateOf(0) }
+    var saving by remember { mutableStateOf(false) }
     val snackbarHostState = remember { SnackbarHostState() }
     val scope = rememberCoroutineScope()
 
@@ -145,7 +147,7 @@ fun DailyUploadScreen(
                             modifier = Modifier.weight(1f)
                         )
                     }
-                    OutlinedTextField(
+                    if (!cloudMode) OutlinedTextField(
                         value = gymMediaUri,
                         onValueChange = { gymMediaUri = it },
                         label = { Text("Workout Video / Photo URI (optional)") },
@@ -159,23 +161,25 @@ fun DailyUploadScreen(
                     )
                     Button(
                         onClick = {
-                            onSubmitGymUpload(
-                                workoutTitle,
-                                exercisesSummary,
-                                durationMinutes.toIntOrNull() ?: 45,
-                                effortRpe.toIntOrNull() ?: 8,
-                                gymMediaUri.ifBlank { null },
-                                gymNotes
-                            )
-                            workoutTitle = ""
-                            exercisesSummary = ""
-                            gymMediaUri = ""
-                            gymNotes = ""
+                            saving = true
                             scope.launch {
-                                snackbarHostState.showSnackbar("Daily gym session uploaded for coach review")
+                                val saved = onSubmitGymUpload(
+                                    workoutTitle, exercisesSummary, durationMinutes.toIntOrNull() ?: 45,
+                                    effortRpe.toIntOrNull() ?: 8, gymMediaUri.ifBlank { null }, gymNotes
+                                )
+                                saving = false
+                                if (saved) {
+                                    workoutTitle = ""
+                                    exercisesSummary = ""
+                                    gymMediaUri = ""
+                                    gymNotes = ""
+                                    snackbarHostState.showSnackbar(
+                                        if (cloudMode) "Gym session shared with your coach" else "Gym session saved on this device"
+                                    )
+                                }
                             }
                         },
-                        enabled = workoutTitle.isNotBlank() && exercisesSummary.isNotBlank(),
+                        enabled = !saving && workoutTitle.isNotBlank() && exercisesSummary.isNotBlank(),
                         modifier = Modifier.fillMaxWidth()
                     ) {
                         Text("Submit Gym Session Upload")
@@ -231,7 +235,7 @@ fun DailyUploadScreen(
                             modifier = Modifier.weight(1f)
                         )
                     }
-                    OutlinedTextField(
+                    if (!cloudMode) OutlinedTextField(
                         value = foodPhotoUri,
                         onValueChange = { foodPhotoUri = it },
                         label = { Text("Meal Photo URI (optional)") },
@@ -245,29 +249,29 @@ fun DailyUploadScreen(
                     )
                     Button(
                         onClick = {
-                            onSubmitFoodUpload(
-                                selectedMealType,
-                                foodItems,
-                                calories.toIntOrNull() ?: 0,
-                                protein.toIntOrNull() ?: 0,
-                                carbs.toIntOrNull() ?: 0,
-                                fats.toIntOrNull() ?: 0,
-                                waterLiters.toDoubleOrNull() ?: 0.0,
-                                foodPhotoUri.ifBlank { null },
-                                foodNotes
-                            )
-                            foodItems = ""
-                            calories = ""
-                            protein = ""
-                            carbs = ""
-                            fats = ""
-                            foodPhotoUri = ""
-                            foodNotes = ""
+                            saving = true
                             scope.launch {
-                                snackbarHostState.showSnackbar("Daily food intake uploaded")
+                                val saved = onSubmitFoodUpload(
+                                    selectedMealType, foodItems, calories.toIntOrNull() ?: 0,
+                                    protein.toIntOrNull() ?: 0, carbs.toIntOrNull() ?: 0, fats.toIntOrNull() ?: 0,
+                                    waterLiters.toDoubleOrNull() ?: 0.0, foodPhotoUri.ifBlank { null }, foodNotes
+                                )
+                                saving = false
+                                if (saved) {
+                                    foodItems = ""
+                                    calories = ""
+                                    protein = ""
+                                    carbs = ""
+                                    fats = ""
+                                    foodPhotoUri = ""
+                                    foodNotes = ""
+                                    snackbarHostState.showSnackbar(
+                                        if (cloudMode) "Food log shared with your coach" else "Food log saved on this device"
+                                    )
+                                }
                             }
                         },
-                        enabled = foodItems.isNotBlank(),
+                        enabled = !saving && foodItems.isNotBlank(),
                         modifier = Modifier.fillMaxWidth()
                     ) {
                         Text("Submit Daily Food Upload")

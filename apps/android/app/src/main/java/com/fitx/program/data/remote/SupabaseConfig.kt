@@ -1,12 +1,11 @@
 package com.fitx.program.data.remote
 
-/**
- * Phase 3 Supabase configuration stub.
- * Populate from BuildConfig / local.properties when connecting the live Supabase backend.
- */
+import com.fitx.program.BuildConfig
+
 object SupabaseConfig {
-    const val SUPABASE_URL = "https://YOUR_PROJECT_ID.supabase.co"
-    const val SUPABASE_ANON_KEY = "YOUR_SUPABASE_ANON_KEY"
+    val url: String = BuildConfig.SUPABASE_URL
+    val publishableKey: String = BuildConfig.SUPABASE_PUBLISHABLE_KEY
+    val isConfigured: Boolean get() = url.startsWith("https://") && publishableKey.startsWith("sb_publishable_")
 
     object Tables {
         const val ADMINS = "admins"

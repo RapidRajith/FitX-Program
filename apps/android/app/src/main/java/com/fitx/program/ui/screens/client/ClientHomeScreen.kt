@@ -31,6 +31,8 @@ import com.fitx.program.domain.model.DailyFoodUpload
 import com.fitx.program.domain.model.DailyGymUpload
 import com.fitx.program.domain.model.OneOnOneSession
 import com.fitx.program.domain.model.TrainingPlan
+import com.fitx.program.domain.usecase.MacroSummaryCalculator
+import java.time.LocalDate
 
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
@@ -48,6 +50,11 @@ fun ClientHomeScreen(
     val mySessions = sessions.filter { it.clientId == client.id }
     val myGymUploads = gymUploads.filter { it.clientId == client.id }
     val myFoodUploads = foodUploads.filter { it.clientId == client.id }
+    val todaySummary = MacroSummaryCalculator.summarizeForDate(
+        uploads = myFoodUploads,
+        clientId = client.id,
+        date = LocalDate.now().toString()
+    )
 
     Scaffold(
         topBar = {
@@ -106,6 +113,23 @@ fun ClientHomeScreen(
                         } else {
                             Text("Your coach has not assigned a 4/8/12-week plan yet.", style = MaterialTheme.typography.bodySmall)
                         }
+                    }
+                }
+            }
+
+            item {
+                Card(modifier = Modifier.fillMaxWidth()) {
+                    Column(modifier = Modifier.padding(14.dp), verticalArrangement = Arrangement.spacedBy(4.dp)) {
+                        Text("Today's Food & Macro Summary", fontWeight = FontWeight.SemiBold)
+                        Text(
+                            "${todaySummary.totalCalories} kcal · ${todaySummary.mealCount} meal(s) · Water ${"%.1f".format(todaySummary.totalWaterLiters)}L",
+                            style = MaterialTheme.typography.bodySmall
+                        )
+                        Text(
+                            "P ${todaySummary.totalProteinGrams}g / C ${todaySummary.totalCarbsGrams}g / F ${todaySummary.totalFatsGrams}g",
+                            style = MaterialTheme.typography.labelMedium,
+                            color = MaterialTheme.colorScheme.primary
+                        )
                     }
                 }
             }

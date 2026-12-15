@@ -1,14 +1,26 @@
 package com.fitx.program.ui
 
+import android.database.SQLException
+import android.util.Log
 import androidx.lifecycle.ViewModel
-import com.fitx.program.data.local.InMemoryFitXRepository
+import androidx.lifecycle.viewModelScope
 import com.fitx.program.domain.model.MealType
 import com.fitx.program.domain.model.PlanDuration
 import com.fitx.program.domain.repository.FitXRepository
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.async
+import kotlinx.coroutines.channels.Channel
+import kotlinx.coroutines.flow.receiveAsFlow
+import kotlinx.coroutines.launch
+import kotlinx.coroutines.withContext
 
 class FitXViewModel(
-    private val repository: FitXRepository = InMemoryFitXRepository()
-) : ViewModel() {
+    private val repository: FitXRepository
+) : ViewModel(), CoachingActions {
+
+    private val databaseWrites = Dispatchers.IO.limitedParallelism(1)
+    private val saveErrorEvents = Channel<String>(Channel.BUFFERED)
+    val saveErrors = saveErrorEvents.receiveAsFlow()
 
     val admin = repository.admin
     val coaches = repository.coaches
@@ -22,42 +34,37 @@ class FitXViewModel(
     fun signInAsAdmin() = repository.signInAsAdmin()
     fun signInAsCoach(coachId: String) = repository.signInAsCoach(coachId)
     fun signInAsClientByCode(code: String) = repository.signInAsClientByCode(code)
-    fun signOut() = repository.signOut()
+    override fun signOut() = repository.signOut()
 
-    fun addCoach(fullName: String, specialty: String, email: String) =
-        repository.addCoach(fullName, specialty, email)
+    override fun addCoach(fullName: String, specialty: String, email: String) =
+        save { repository.addCoach(fullName, specialty, email) }
 
-    fun addClient(coachId: String, fullName: String, goal: String, requirements: String) =
-        repository.addClient(coachId, fullName, goal, requirements)
+    override fun addClient(coachId: String, fullName: String, goal: String, requirements: String) =
+        save { repository.addClient(coachId, fullName, goal, requirements) }
 
     fun reassignClient(clientId: String, newCoachId: String) =
-        repository.reassignClient(clientId, newCoachId)
+        save { repository.reassignClient(clientId, newCoachId) }
 
-    fun assignPlan(
+    override fun assignPlan(
         coachId: String,
         clientId: String,
         title: String,
         duration: PlanDuration,
         goalFocus: String
-    ) = repository.assignTrainingPlan(coachId, clientId, title, duration, goalFocus)
+    ) = save { repository.assignTrainingPlan(coachId, clientId, title, duration, goalFocus) }
 
-    fun scheduleSession(
+    override fun scheduleSession(
         coachId: String,
         clientId: String,
         dateTime: String,
         durationMinutes: Int,
         focusTopic: String,
         requirements: String
-    ) = repository.scheduleOneOnOneSession(
-        coachId = coachId,
-        clientId = clientId,
-        scheduledDateTime = dateTime,
-        durationMinutes = durationMinutes,
-        focusTopic = focusTopic,
-        clientRequirements = requirements
-    )
+    ) = save {
+        repository.scheduleOneOnOneSession(coachId, clientId, dateTime, durationMinutes, focusTopic, requirements)
+    }
 
-    fun submitGymUpload(
+    override suspend fun submitGymUpload(
         clientId: String,
         workoutTitle: String,
         exercisesSummary: String,
@@ -65,17 +72,15 @@ class FitXViewModel(
         effortRpe: Int,
         mediaUri: String?,
         notes: String
-    ) = repository.submitDailyGymUpload(
-        clientId = clientId,
-        workoutTitle = workoutTitle,
-        exercisesSummary = exercisesSummary,
-        durationMinutes = durationMinutes,
-        effortRpe = effortRpe,
-        mediaUri = mediaUri,
-        notes = notes
-    )
+    ): Boolean = viewModelScope.async {
+        persist {
+            repository.submitDailyGymUpload(
+                clientId, workoutTitle, exercisesSummary, durationMinutes, effortRpe, mediaUri, notes
+            )
+        }
+    }.await()
 
-    fun submitFoodUpload(
+    override suspend fun submitFoodUpload(
         clientId: String,
         mealType: MealType,
         foodItems: String,
@@ -86,22 +91,34 @@ class FitXViewModel(
         waterLiters: Double,
         photoUri: String?,
         notes: String
-    ) = repository.submitDailyFoodUpload(
-        clientId = clientId,
-        mealType = mealType,
-        foodItems = foodItems,
-        calories = calories,
-        proteinGrams = proteinGrams,
-        carbsGrams = carbsGrams,
-        fatsGrams = fatsGrams,
-        waterLiters = waterLiters,
-        photoUri = photoUri,
-        notes = notes
-    )
+    ): Boolean = viewModelScope.async {
+        persist {
+            repository.submitDailyFoodUpload(
+                clientId, mealType, foodItems, calories, proteinGrams, carbsGrams,
+                fatsGrams, waterLiters, photoUri, notes
+            )
+        }
+    }.await()
 
-    fun addGymFeedback(uploadId: String, feedback: String) =
-        repository.addGymUploadFeedback(uploadId, feedback)
+    override fun addGymFeedback(uploadId: String, feedback: String) =
+        save { repository.addGymUploadFeedback(uploadId, feedback) }
 
-    fun addFoodFeedback(uploadId: String, feedback: String) =
-        repository.addFoodUploadFeedback(uploadId, feedback)
+    override fun addFoodFeedback(uploadId: String, feedback: String) =
+        save { repository.addFoodUploadFeedback(uploadId, feedback) }
+
+    private fun save(operation: () -> Unit) {
+        viewModelScope.launch { persist(operation) }
+    }
+
+    private suspend fun persist(operation: () -> Unit): Boolean =
+        withContext(databaseWrites) {
+            try {
+                operation()
+                true
+            } catch (error: SQLException) {
+                Log.e("FitXDatabase", "Could not save a coaching record", error)
+                saveErrorEvents.send("FitX couldn't save your changes. Try again.")
+                false
+            }
+        }
 }

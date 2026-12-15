@@ -20,6 +20,7 @@ import androidx.compose.material3.OutlinedButton
 import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.Scaffold
 import androidx.compose.material3.Text
+import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
@@ -40,7 +41,8 @@ fun RoleLoginScreen(
     clients: List<ClientProfile>,
     onSignInAdmin: () -> Unit,
     onSignInCoach: (String) -> Unit,
-    onSignInClientByCode: (String) -> Result<ClientProfile>
+    onSignInClientByCode: (String) -> Result<ClientProfile>,
+    onOpenCloud: (() -> Unit)? = null
 ) {
     var clientCodeInput by remember { mutableStateOf("FX-CL-1001") }
     var errorMessage by remember { mutableStateOf<String?>(null) }
@@ -54,6 +56,9 @@ fun RoleLoginScreen(
                 .verticalScroll(rememberScrollState()),
             verticalArrangement = Arrangement.spacedBy(16.dp)
         ) {
+            onOpenCloud?.let { open ->
+                TextButton(onClick = open) { Text("Back to Supabase sign-in") }
+            }
             Text(
                 text = admin.brandName,
                 style = MaterialTheme.typography.headlineMedium,
