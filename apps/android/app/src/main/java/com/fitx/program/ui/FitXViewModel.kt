@@ -100,11 +100,11 @@ class FitXViewModel(
         }
     }.await()
 
-    override fun addGymFeedback(uploadId: String, feedback: String) =
-        save { repository.addGymUploadFeedback(uploadId, feedback) }
+    override suspend fun addGymFeedback(uploadId: String, feedback: String): Boolean =
+        viewModelScope.async { persist { repository.addGymUploadFeedback(uploadId, feedback) } }.await()
 
-    override fun addFoodFeedback(uploadId: String, feedback: String) =
-        save { repository.addFoodUploadFeedback(uploadId, feedback) }
+    override suspend fun addFoodFeedback(uploadId: String, feedback: String): Boolean =
+        viewModelScope.async { persist { repository.addFoodUploadFeedback(uploadId, feedback) } }.await()
 
     private fun save(operation: () -> Unit) {
         viewModelScope.launch { persist(operation) }

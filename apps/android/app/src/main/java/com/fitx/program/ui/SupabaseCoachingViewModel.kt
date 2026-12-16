@@ -96,11 +96,15 @@ class SupabaseCoachingViewModel : ViewModel(), CoachingActions {
         }
     }.await()
 
-    override fun addGymFeedback(uploadId: String, feedback: String) =
-        save { access.saveFeedback("save_gym_feedback", uploadId, feedback) }
+    override suspend fun addGymFeedback(uploadId: String, feedback: String): Boolean =
+        viewModelScope.async {
+            write { access.saveFeedback("save_gym_feedback", uploadId, feedback) }
+        }.await()
 
-    override fun addFoodFeedback(uploadId: String, feedback: String) =
-        save { access.saveFeedback("save_food_feedback", uploadId, feedback) }
+    override suspend fun addFoodFeedback(uploadId: String, feedback: String): Boolean =
+        viewModelScope.async {
+            write { access.saveFeedback("save_food_feedback", uploadId, feedback) }
+        }.await()
 
     private fun save(operation: suspend (CoachingWorkspace) -> Unit) {
         viewModelScope.launch { write(operation) }

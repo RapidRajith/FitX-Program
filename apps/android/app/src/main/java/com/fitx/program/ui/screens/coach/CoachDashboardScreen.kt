@@ -5,6 +5,7 @@ import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.imePadding
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
@@ -32,8 +33,11 @@ import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.rememberCoroutineScope
+import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.platform.LocalFocusManager
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import com.fitx.program.domain.model.ClientProfile
@@ -43,6 +47,7 @@ import com.fitx.program.domain.model.DailyGymUpload
 import com.fitx.program.domain.model.OneOnOneSession
 import com.fitx.program.domain.model.PlanDuration
 import com.fitx.program.domain.model.TrainingPlan
+import kotlinx.coroutines.launch
 
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
@@ -61,8 +66,8 @@ fun CoachDashboardScreen(
         focusTopic: String,
         requirements: String
     ) -> Unit,
-    onAddGymFeedback: (uploadId: String, feedback: String) -> Unit,
-    onAddFoodFeedback: (uploadId: String, feedback: String) -> Unit,
+    onAddGymFeedback: suspend (uploadId: String, feedback: String) -> Boolean,
+    onAddFoodFeedback: suspend (uploadId: String, feedback: String) -> Boolean,
     onSignOut: () -> Unit
 ) {
     var selectedTab by remember { mutableIntStateOf(0) }
@@ -189,7 +194,7 @@ fun CoachDashboardScreen(
                 }
 
                 2 -> LazyColumn(
-                    modifier = Modifier.fillMaxSize().padding(16.dp),
+                    modifier = Modifier.fillMaxSize().imePadding().padding(16.dp),
                     verticalArrangement = Arrangement.spacedBy(12.dp)
                 ) {
                     item {
@@ -202,6 +207,7 @@ fun CoachDashboardScreen(
                             subtitle = "${upload.date} · ${upload.durationMinutes}m · RPE ${upload.effortRpe}/10",
                             body = upload.exercisesSummary,
                             existingFeedback = upload.coachFeedback,
+                            saveLabel = "Save workout feedback",
                             onSaveFeedback = { onAddGymFeedback(upload.id, it) }
                         )
                     }
@@ -215,6 +221,7 @@ fun CoachDashboardScreen(
                             subtitle = "${food.date} · ${food.calories} kcal (P ${food.proteinGrams}g / C ${food.carbsGrams}g / F ${food.fatsGrams}g)",
                             body = food.foodItems,
                             existingFeedback = food.coachFeedback,
+                            saveLabel = "Save food feedback",
                             onSaveFeedback = { onAddFoodFeedback(food.id, it) }
                         )
                     }
@@ -252,9 +259,18 @@ private fun ReviewUploadCard(
     subtitle: String,
     body: String,
     existingFeedback: String,
-    onSaveFeedback: (String) -> Unit
+    saveLabel: String,
+    onSaveFeedback: suspend (String) -> Boolean
 ) {
-    var feedbackInput by remember(existingFeedback) { mutableStateOf(existingFeedback) }
+    val scope = rememberCoroutineScope()
+    val focusManager = LocalFocusManager.current
+    var feedbackInput by rememberSaveable(existingFeedback) { mutableStateOf(existingFeedback) }
+    var confirmedFeedback by rememberSaveable(existingFeedback) { mutableStateOf(existingFeedback) }
+    var saving by remember { mutableStateOf(false) }
+    var saveUnconfirmed by rememberSaveable(existingFeedback) { mutableStateOf(false) }
+    val draft = feedbackInput.trim()
+    val hasChanges = draft != confirmedFeedback
+
     Card(modifier = Modifier.fillMaxWidth()) {
         Column(modifier = Modifier.padding(14.dp), verticalArrangement = Arrangement.spacedBy(6.dp)) {
             Text(title, fontWeight = FontWeight.SemiBold)
@@ -262,15 +278,42 @@ private fun ReviewUploadCard(
             Text(body, style = MaterialTheme.typography.bodySmall)
             OutlinedTextField(
                 value = feedbackInput,
-                onValueChange = { feedbackInput = it },
+                onValueChange = {
+                    feedbackInput = it
+                    saveUnconfirmed = false
+                },
                 label = { Text("Coach Feedback") },
+                enabled = !saving,
+                supportingText = {
+                    when {
+                        saving -> Text("Saving feedback…")
+                        saveUnconfirmed -> Text("Save could not be confirmed. Refresh before retrying.")
+                        hasChanges -> Text("Unsaved feedback")
+                        confirmedFeedback.isNotBlank() -> Text("Feedback saved")
+                    }
+                },
                 modifier = Modifier.fillMaxWidth()
             )
             OutlinedButton(
-                onClick = { onSaveFeedback(feedbackInput) },
-                enabled = feedbackInput.isNotBlank()
+                onClick = {
+                    saving = true
+                    saveUnconfirmed = false
+                    focusManager.clearFocus()
+                    scope.launch {
+                        try {
+                            if (onSaveFeedback(draft)) {
+                                confirmedFeedback = draft
+                            } else {
+                                saveUnconfirmed = true
+                            }
+                        } finally {
+                            saving = false
+                        }
+                    }
+                },
+                enabled = !saving && hasChanges && draft.isNotEmpty()
             ) {
-                Text("Save Feedback")
+                Text(saveLabel)
             }
         }
     }

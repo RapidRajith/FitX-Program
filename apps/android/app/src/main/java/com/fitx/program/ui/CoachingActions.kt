@@ -21,6 +21,6 @@ interface CoachingActions {
         proteinGrams: Int, carbsGrams: Int, fatsGrams: Int, waterLiters: Double,
         photoUri: String?, notes: String
     ): Boolean
-    fun addGymFeedback(uploadId: String, feedback: String)
-    fun addFoodFeedback(uploadId: String, feedback: String)
+    suspend fun addGymFeedback(uploadId: String, feedback: String): Boolean
+    suspend fun addFoodFeedback(uploadId: String, feedback: String): Boolean
 }
