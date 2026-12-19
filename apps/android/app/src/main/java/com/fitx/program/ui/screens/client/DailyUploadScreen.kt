@@ -1,5 +1,8 @@
 package com.fitx.program.ui.screens.client
 
+import androidx.activity.compose.rememberLauncherForActivityResult
+import androidx.activity.result.PickVisualMediaRequest
+import androidx.activity.result.contract.ActivityResultContracts.PickVisualMedia
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.ExperimentalLayoutApi
@@ -24,6 +27,8 @@ import androidx.compose.material3.SnackbarHostState
 import androidx.compose.material3.Tab
 import androidx.compose.material3.TabRow
 import androidx.compose.material3.Text
+import androidx.compose.material3.TextButton
+import androidx.compose.material3.OutlinedButton
 import androidx.compose.material3.TopAppBar
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
@@ -31,6 +36,7 @@ import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberCoroutineScope
+import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.text.font.FontWeight
@@ -75,7 +81,7 @@ fun DailyUploadScreen(
     var exercisesSummary by remember { mutableStateOf("") }
     var durationMinutes by remember { mutableStateOf("45") }
     var effortRpe by remember { mutableStateOf("8") }
-    var gymMediaUri by remember { mutableStateOf("") }
+    var gymMediaUri by rememberSaveable { mutableStateOf("") }
     var gymNotes by remember { mutableStateOf("") }
 
     // Daily food intake form state
@@ -86,8 +92,14 @@ fun DailyUploadScreen(
     var carbs by remember { mutableStateOf("") }
     var fats by remember { mutableStateOf("") }
     var waterLiters by remember { mutableStateOf("1.0") }
-    var foodPhotoUri by remember { mutableStateOf("") }
+    var foodPhotoUri by rememberSaveable { mutableStateOf("") }
     var foodNotes by remember { mutableStateOf("") }
+    val workoutPicker = rememberLauncherForActivityResult(PickVisualMedia()) { uri ->
+        if (uri != null) gymMediaUri = uri.toString()
+    }
+    val mealPicker = rememberLauncherForActivityResult(PickVisualMedia()) { uri ->
+        if (uri != null) foodPhotoUri = uri.toString()
+    }
 
     Scaffold(
         topBar = {
@@ -147,7 +159,14 @@ fun DailyUploadScreen(
                             modifier = Modifier.weight(1f)
                         )
                     }
-                    if (!cloudMode) OutlinedTextField(
+                    if (cloudMode) {
+                        AttachmentPicker(
+                            attached = gymMediaUri.isNotBlank(), saving = saving,
+                            label = "Add workout photo or video",
+                            pick = { workoutPicker.launch(PickVisualMediaRequest(PickVisualMedia.ImageAndVideo)) },
+                            remove = { gymMediaUri = "" }
+                        )
+                    } else OutlinedTextField(
                         value = gymMediaUri,
                         onValueChange = { gymMediaUri = it },
                         label = { Text("Workout Video / Photo URI (optional)") },
@@ -235,7 +254,14 @@ fun DailyUploadScreen(
                             modifier = Modifier.weight(1f)
                         )
                     }
-                    if (!cloudMode) OutlinedTextField(
+                    if (cloudMode) {
+                        AttachmentPicker(
+                            attached = foodPhotoUri.isNotBlank(), saving = saving,
+                            label = "Add meal photo",
+                            pick = { mealPicker.launch(PickVisualMediaRequest(PickVisualMedia.ImageOnly)) },
+                            remove = { foodPhotoUri = "" }
+                        )
+                    } else OutlinedTextField(
                         value = foodPhotoUri,
                         onValueChange = { foodPhotoUri = it },
                         label = { Text("Meal Photo URI (optional)") },
@@ -279,5 +305,21 @@ fun DailyUploadScreen(
                 }
             }
         }
+    }
+}
+
+@Composable
+private fun AttachmentPicker(
+    attached: Boolean,
+    saving: Boolean,
+    label: String,
+    pick: () -> Unit,
+    remove: () -> Unit
+) {
+    Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+        OutlinedButton(onClick = pick, enabled = !saving) {
+            Text(if (attached) "Change attachment" else label)
+        }
+        if (attached) TextButton(onClick = remove, enabled = !saving) { Text("Remove") }
     }
 }

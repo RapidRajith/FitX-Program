@@ -1,8 +1,10 @@
 package com.fitx.program.ui
 
-import androidx.lifecycle.ViewModel
+import android.app.Application
+import androidx.lifecycle.AndroidViewModel
 import androidx.lifecycle.viewModelScope
 import com.fitx.program.data.remote.SupabaseCoachingAccess
+import com.fitx.program.data.remote.LogAttachment
 import com.fitx.program.domain.model.CoachingWorkspace
 import com.fitx.program.domain.model.MealType
 import com.fitx.program.domain.model.PlanDuration
@@ -15,8 +17,8 @@ import kotlinx.coroutines.sync.Mutex
 import kotlinx.coroutines.sync.withLock
 import java.time.format.DateTimeParseException
 
-class SupabaseCoachingViewModel : ViewModel(), CoachingActions {
-    private val access = SupabaseCoachingAccess()
+class SupabaseCoachingViewModel(application: Application) : AndroidViewModel(application), CoachingActions {
+    private val access = SupabaseCoachingAccess(application)
     private val operations = Mutex()
     private val _state = MutableStateFlow(SupabaseWorkspaceState())
     val state = _state.asStateFlow()
@@ -82,7 +84,7 @@ class SupabaseCoachingViewModel : ViewModel(), CoachingActions {
         clientId: String, workoutTitle: String, exercisesSummary: String, durationMinutes: Int,
         effortRpe: Int, mediaUri: String?, notes: String
     ): Boolean = viewModelScope.async {
-        write { access.submitGymUpload(clientId, workoutTitle, exercisesSummary, durationMinutes, effortRpe, notes) }
+        write { access.submitGymUpload(clientId, workoutTitle, exercisesSummary, durationMinutes, effortRpe, mediaUri, notes) }
     }.await()
 
     override suspend fun submitFoodUpload(
@@ -91,10 +93,22 @@ class SupabaseCoachingViewModel : ViewModel(), CoachingActions {
     ): Boolean = viewModelScope.async {
         write {
             access.submitFoodUpload(
-                clientId, mealType, foodItems, calories, proteinGrams, carbsGrams, fatsGrams, waterLiters, notes
+                clientId, mealType, foodItems, calories, proteinGrams, carbsGrams, fatsGrams, waterLiters, photoUri, notes
             )
         }
     }.await()
+
+    suspend fun attachmentUrl(kind: LogAttachment, path: String): String? = operations.withLock {
+        if (_state.value.workspace == null) return@withLock null
+        try {
+            access.attachmentUrl(kind, path)
+        } catch (cancelled: CancellationException) {
+            throw cancelled
+        } catch (_: Exception) {
+            _state.value = _state.value.copy(error = "Couldn't open this attachment. Refresh and try again.")
+            null
+        }
+    }
 
     override suspend fun addGymFeedback(uploadId: String, feedback: String): Boolean =
         viewModelScope.async {
@@ -118,10 +132,10 @@ class SupabaseCoachingViewModel : ViewModel(), CoachingActions {
         } catch (cancelled: CancellationException) {
             throw cancelled
         } catch (error: Exception) {
-            val message = if (error is DateTimeParseException) {
-                "Enter the session date and time as YYYY-MM-DD HH:MM."
-            } else {
-                "Couldn't confirm the save. Refresh to check whether the record was saved before retrying."
+            val message = when (error) {
+                is DateTimeParseException -> "Enter the session date and time as YYYY-MM-DD HH:MM."
+                is SupabaseCoachingAccess.AttachmentProblem -> error.message
+                else -> "Couldn't confirm the save. Refresh to check whether the record was saved before retrying."
             }
             _state.value = SupabaseWorkspaceState(workspace, error = message)
             return@withLock false

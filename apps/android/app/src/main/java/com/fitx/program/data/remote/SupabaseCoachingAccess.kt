@@ -1,5 +1,8 @@
 package com.fitx.program.data.remote
 
+import android.content.Context
+import android.net.Uri
+import android.webkit.MimeTypeMap
 import com.fitx.program.domain.model.AdminProfile
 import com.fitx.program.domain.model.AppSession
 import com.fitx.program.domain.model.CoachProfile
@@ -12,21 +15,29 @@ import io.github.jan.supabase.auth.Auth
 import io.github.jan.supabase.auth.auth
 import io.github.jan.supabase.auth.providers.builtin.Email
 import io.github.jan.supabase.createSupabaseClient
+import io.github.jan.supabase.exceptions.RestException
 import io.github.jan.supabase.postgrest.Postgrest
 import io.github.jan.supabase.postgrest.from
 import io.github.jan.supabase.postgrest.postgrest
 import io.github.jan.supabase.postgrest.query.Columns
 import io.github.jan.supabase.postgrest.query.Order
+import io.github.jan.supabase.storage.Storage
+import io.github.jan.supabase.storage.storage
+import io.github.jan.supabase.storage.upload
 import io.ktor.client.engine.android.Android
+import io.ktor.http.ContentType
 import kotlinx.coroutines.CancellationException
+import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.async
 import kotlinx.coroutines.coroutineScope
+import kotlinx.coroutines.withContext
 import kotlinx.serialization.SerialName
 import kotlinx.serialization.Serializable
 import kotlinx.serialization.json.JsonObject
 import kotlinx.serialization.json.JsonObjectBuilder
 import kotlinx.serialization.json.buildJsonObject
 import kotlinx.serialization.json.put
+import java.io.File
 import java.time.LocalDate
 import java.time.LocalDateTime
 import java.time.OffsetDateTime
@@ -34,8 +45,9 @@ import java.time.ZoneId
 import java.time.temporal.ChronoUnit
 import java.util.Locale
 import java.util.UUID
+import kotlin.time.Duration.Companion.minutes
 
-internal class SupabaseCoachingAccess {
+internal class SupabaseCoachingAccess(private val context: Context) {
     private val client = createSupabaseClient(SupabaseConfig.url, SupabaseConfig.publishableKey) {
         httpEngine = Android.create()
         install(Auth) {
@@ -43,6 +55,7 @@ internal class SupabaseCoachingAccess {
             autoSaveToStorage = false
         }
         install(Postgrest)
+        install(Storage)
     }
 
     suspend fun signIn(email: String, password: String): CoachingWorkspace {
@@ -201,23 +214,25 @@ internal class SupabaseCoachingAccess {
     }
 
     suspend fun submitGymUpload(
-        clientId: String, title: String, exercises: String, durationMinutes: Int, effortRpe: Int, notes: String
-    ) = insert(Tables.DAILY_GYM_UPLOADS) {
+        clientId: String, title: String, exercises: String, durationMinutes: Int, effortRpe: Int,
+        mediaUri: String?, notes: String
+    ) = insertLog(Tables.DAILY_GYM_UPLOADS, LogAttachment.Workout, clientId, mediaUri) { path, date ->
         put("client_id", clientId)
-        put("session_date", LocalDate.now().toString())
+        put("session_date", date)
         put("workout_title", title.trim())
         put("exercises_summary", exercises.trim())
         put("duration_minutes", durationMinutes)
         put("effort_rpe", effortRpe.coerceIn(1, 10))
+        if (path != null) put("media_url", path)
         put("notes", notes.trim())
     }
 
     suspend fun submitFoodUpload(
         clientId: String, mealType: MealType, items: String, calories: Int, protein: Int, carbs: Int,
-        fats: Int, waterLiters: Double, notes: String
-    ) = insert(Tables.DAILY_FOOD_UPLOADS) {
+        fats: Int, waterLiters: Double, photoUri: String?, notes: String
+    ) = insertLog(Tables.DAILY_FOOD_UPLOADS, LogAttachment.Meal, clientId, photoUri) { path, date ->
         put("client_id", clientId)
-        put("log_date", LocalDate.now().toString())
+        put("log_date", date)
         put("meal_type", mealType.name.lowercase(Locale.ROOT))
         put("food_items", items.trim())
         put("calories", calories.coerceAtLeast(0))
@@ -225,8 +240,79 @@ internal class SupabaseCoachingAccess {
         put("carbs_g", carbs.coerceAtLeast(0))
         put("fats_g", fats.coerceAtLeast(0))
         put("water_liters", waterLiters.takeIf { it.isFinite() }?.coerceAtLeast(0.0) ?: 0.0)
+        if (path != null) put("photo_url", path)
         put("notes", notes.trim())
     }
+
+    private suspend fun insertLog(
+        table: String,
+        attachment: LogAttachment,
+        clientId: String,
+        uri: String?,
+        fields: JsonObjectBuilder.(String?, String) -> Unit
+    ) {
+        val date = LocalDate.now().toString()
+        val path = uri?.let { uploadAttachment(attachment, clientId, date, Uri.parse(it)) }
+        try {
+            insert(table) { fields(path, date) }
+        } catch (error: RestException) {
+            // A network timeout can leave the insert's outcome unknown.
+            if (path != null && error.statusCode in 400..499) {
+                try {
+                    client.storage.from(attachment.bucket).delete(path)
+                } catch (cancelled: CancellationException) {
+                    throw cancelled
+                } catch (cleanupError: Exception) {
+                    error.addSuppressed(cleanupError)
+                }
+            }
+            throw error
+        }
+    }
+
+    private suspend fun uploadAttachment(attachment: LogAttachment, clientId: String, date: String, uri: Uri): String =
+        withContext(Dispatchers.IO) {
+            val resolver = context.contentResolver
+            val mime = resolver.getType(uri)
+            if (mime == null || !attachment.accepts(mime)) {
+                throw AttachmentProblem("Choose a supported photo or workout video.")
+            }
+            val extension = MimeTypeMap.getSingleton().getExtensionFromMimeType(mime) ?: "media"
+            val path = "$clientId/$date/${UUID.randomUUID()}.$extension"
+            val file = File.createTempFile("fitx-media-", ".$extension", context.cacheDir)
+            try {
+                val stream = try {
+                    resolver.openInputStream(uri)
+                } catch (_: SecurityException) {
+                    null
+                } ?: throw AttachmentProblem("Couldn't open the attachment. Choose it again.")
+                stream.use { input ->
+                    file.outputStream().use { output ->
+                        val buffer = ByteArray(DEFAULT_BUFFER_SIZE)
+                        var size = 0L
+                        while (true) {
+                            val count = input.read(buffer)
+                            if (count < 0) break
+                            size += count
+                            if (size > MAX_ATTACHMENT_BYTES) {
+                                throw AttachmentProblem("Choose an attachment smaller than 20 MB.")
+                            }
+                            output.write(buffer, 0, count)
+                        }
+                        if (size == 0L) throw AttachmentProblem("The selected attachment is empty.")
+                    }
+                }
+                client.storage.from(attachment.bucket).upload(path, file) {
+                    contentType = ContentType.parse(mime)
+                }
+                path
+            } finally {
+                file.delete()
+            }
+        }
+
+    suspend fun attachmentUrl(attachment: LogAttachment, path: String): String =
+        client.storage.from(attachment.bucket).createSignedUrl(path, expiresIn = 3.minutes)
 
     suspend fun saveFeedback(function: String, uploadId: String, feedback: String) {
         val parameters: JsonObject = buildJsonObject {
@@ -237,8 +323,10 @@ internal class SupabaseCoachingAccess {
     }
 
     internal class SignInProblem(message: String) : Exception(message)
+    internal class AttachmentProblem(message: String) : Exception(message)
 
     private companion object {
+        const val MAX_ATTACHMENT_BYTES = 20L * 1024 * 1024
         const val PAGE_SIZE = 250
         const val COACH_COLUMNS = "id,admin_id,full_name,specialty,email,is_active"
         const val CLIENT_COLUMNS = "id,admin_id,coach_id,client_code,full_name,goal,requirements_notes"

@@ -20,6 +20,7 @@ import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Scaffold
 import androidx.compose.material3.Text
+import androidx.compose.material3.TextButton
 import androidx.compose.material3.TopAppBar
 import androidx.compose.runtime.Composable
 import androidx.compose.ui.Modifier
@@ -31,6 +32,7 @@ import com.fitx.program.domain.model.DailyFoodUpload
 import com.fitx.program.domain.model.DailyGymUpload
 import com.fitx.program.domain.model.OneOnOneSession
 import com.fitx.program.domain.model.TrainingPlan
+import com.fitx.program.data.remote.LogAttachment
 import com.fitx.program.domain.usecase.MacroSummaryCalculator
 import java.time.LocalDate
 
@@ -43,6 +45,7 @@ fun ClientHomeScreen(
     sessions: List<OneOnOneSession>,
     gymUploads: List<DailyGymUpload>,
     foodUploads: List<DailyFoodUpload>,
+    onOpenAttachment: ((LogAttachment, String) -> Unit)? = null,
     onOpenDailyUpload: () -> Unit,
     onSignOut: () -> Unit
 ) {
@@ -158,6 +161,12 @@ fun ClientHomeScreen(
                         Text("${upload.date} · ${upload.workoutTitle}", fontWeight = FontWeight.SemiBold)
                         Text(upload.exercisesSummary, style = MaterialTheme.typography.bodySmall)
                         Text("${upload.durationMinutes} min · RPE ${upload.effortRpe}/10", style = MaterialTheme.typography.labelSmall)
+                        val media = upload.mediaUri
+                        if (media != null && onOpenAttachment != null) {
+                            TextButton(onClick = { onOpenAttachment(LogAttachment.Workout, media) }) {
+                                Text("Open workout attachment")
+                            }
+                        }
                         if (upload.coachFeedback.isNotBlank()) {
                             Text(
                                 "Coach Feedback: ${upload.coachFeedback}",
@@ -181,6 +190,12 @@ fun ClientHomeScreen(
                             "${food.calories} kcal · P ${food.proteinGrams}g / C ${food.carbsGrams}g / F ${food.fatsGrams}g · Water ${food.waterLiters}L",
                             style = MaterialTheme.typography.labelSmall
                         )
+                        val photo = food.photoUri
+                        if (photo != null && onOpenAttachment != null) {
+                            TextButton(onClick = { onOpenAttachment(LogAttachment.Meal, photo) }) {
+                                Text("Open meal photo")
+                            }
+                        }
                         if (food.coachFeedback.isNotBlank()) {
                             Text(
                                 "Coach Feedback: ${food.coachFeedback}",

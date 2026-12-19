@@ -105,4 +105,6 @@ Rebuild the app to enable **FitX sign-in**. The signed-in account's role determi
 
 New coach and client roster entries initially have an empty `auth_user_id`. To activate sign-in, create or invite the person under **Authentication → Users**, then copy that user's UID to the matching row's `auth_user_id` in **Table Editor**. Use the coach's email or the client's generated Client ID to locate the correct row. Coaches and clients then sign in using their Supabase email and password.
 
-**Open local demo** opens the SQLite coaching workflows. Media attachments and automatic offline sync are outside the cloud workflow for now.
+Clients can attach a workout photo or video or a meal photo from Android’s photo picker. Each attachment can be up to 20 MB. The files are stored in private Supabase buckets, and clients and assigned coaches open them through short-lived links.
+
+**Open local demo** opens the SQLite coaching workflows. Automatic offline sync is still pending.

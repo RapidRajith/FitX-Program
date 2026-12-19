@@ -7,6 +7,7 @@ import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
 import com.fitx.program.domain.model.CoachingWorkspace
+import com.fitx.program.data.remote.LogAttachment
 import com.fitx.program.domain.model.UserRole
 import com.fitx.program.ui.CoachingActions
 import com.fitx.program.ui.FitXViewModel
@@ -47,7 +48,12 @@ fun FitXAppRoot(viewModel: FitXViewModel, onOpenCloud: (() -> Unit)? = null) {
 }
 
 @Composable
-fun CoachingScreens(workspace: CoachingWorkspace, actions: CoachingActions, cloudMode: Boolean = false) {
+fun CoachingScreens(
+    workspace: CoachingWorkspace,
+    actions: CoachingActions,
+    cloudMode: Boolean = false,
+    onOpenAttachment: ((LogAttachment, String) -> Unit)? = null
+) {
     val (session, admin, coaches, clients, plans, sessions, gymUploads, foodUploads) = workspace
     var showDailyUploadPage by remember(session) { mutableStateOf(false) }
     when (session.role) {
@@ -79,6 +85,7 @@ fun CoachingScreens(workspace: CoachingWorkspace, actions: CoachingActions, clou
                     },
                     onAddGymFeedback = actions::addGymFeedback,
                     onAddFoodFeedback = actions::addFoodFeedback,
+                    onOpenAttachment = onOpenAttachment,
                     onSignOut = actions::signOut
                 )
             }
@@ -107,6 +114,7 @@ fun CoachingScreens(workspace: CoachingWorkspace, actions: CoachingActions, clou
                         sessions = sessions,
                         gymUploads = gymUploads,
                         foodUploads = foodUploads,
+                        onOpenAttachment = onOpenAttachment,
                         onOpenDailyUpload = { showDailyUploadPage = true },
                         onSignOut = actions::signOut
                     )

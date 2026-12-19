@@ -21,14 +21,17 @@ import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.Alignment
+import androidx.compose.ui.platform.LocalUriHandler
 import androidx.compose.ui.text.input.KeyboardType
 import androidx.compose.ui.text.input.PasswordVisualTransformation
 import androidx.compose.ui.unit.dp
 import com.fitx.program.ui.SupabaseCoachingViewModel
 import com.fitx.program.ui.navigation.CoachingScreens
+import kotlinx.coroutines.launch
 
 @Composable
 fun SupabaseSignInScreen(viewModel: SupabaseCoachingViewModel, onOpenDemo: () -> Unit) {
@@ -38,6 +41,9 @@ fun SupabaseSignInScreen(viewModel: SupabaseCoachingViewModel, onOpenDemo: () ->
 
     val workspace = state.workspace
     if (workspace != null) {
+        val scope = rememberCoroutineScope()
+        val uriHandler = LocalUriHandler.current
+        var viewerUnavailable by remember { mutableStateOf(false) }
         Scaffold { padding ->
             Column(Modifier.fillMaxSize().padding(padding).consumeWindowInsets(padding)) {
                 Row(
@@ -51,7 +57,21 @@ fun SupabaseSignInScreen(viewModel: SupabaseCoachingViewModel, onOpenDemo: () ->
                     }
                 }
                 state.error?.let { Text(it, Modifier.padding(16.dp), color = MaterialTheme.colorScheme.error) }
-                CoachingScreens(workspace, viewModel, cloudMode = true)
+                if (viewerUnavailable) {
+                    Text("No app could open this attachment.", Modifier.padding(16.dp), color = MaterialTheme.colorScheme.error)
+                }
+                CoachingScreens(workspace, viewModel, cloudMode = true, onOpenAttachment = { kind, path ->
+                    viewerUnavailable = false
+                    scope.launch {
+                        viewModel.attachmentUrl(kind, path)?.let { url ->
+                            try {
+                                uriHandler.openUri(url)
+                            } catch (_: IllegalArgumentException) {
+                                viewerUnavailable = true
+                            }
+                        }
+                    }
+                })
             }
         }
         return

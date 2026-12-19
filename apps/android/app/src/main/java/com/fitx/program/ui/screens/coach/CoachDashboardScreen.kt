@@ -47,6 +47,7 @@ import com.fitx.program.domain.model.DailyGymUpload
 import com.fitx.program.domain.model.OneOnOneSession
 import com.fitx.program.domain.model.PlanDuration
 import com.fitx.program.domain.model.TrainingPlan
+import com.fitx.program.data.remote.LogAttachment
 import kotlinx.coroutines.launch
 
 @OptIn(ExperimentalMaterial3Api::class)
@@ -68,6 +69,7 @@ fun CoachDashboardScreen(
     ) -> Unit,
     onAddGymFeedback: suspend (uploadId: String, feedback: String) -> Boolean,
     onAddFoodFeedback: suspend (uploadId: String, feedback: String) -> Boolean,
+    onOpenAttachment: ((LogAttachment, String) -> Unit)? = null,
     onSignOut: () -> Unit
 ) {
     var selectedTab by remember { mutableIntStateOf(0) }
@@ -208,6 +210,9 @@ fun CoachDashboardScreen(
                             body = upload.exercisesSummary,
                             existingFeedback = upload.coachFeedback,
                             saveLabel = "Save workout feedback",
+                            onOpenMedia = onOpenAttachment?.let { open ->
+                                upload.mediaUri?.let { path -> { open(LogAttachment.Workout, path) } }
+                            },
                             onSaveFeedback = { onAddGymFeedback(upload.id, it) }
                         )
                     }
@@ -222,6 +227,9 @@ fun CoachDashboardScreen(
                             body = food.foodItems,
                             existingFeedback = food.coachFeedback,
                             saveLabel = "Save food feedback",
+                            onOpenMedia = onOpenAttachment?.let { open ->
+                                food.photoUri?.let { path -> { open(LogAttachment.Meal, path) } }
+                            },
                             onSaveFeedback = { onAddFoodFeedback(food.id, it) }
                         )
                     }
@@ -260,6 +268,7 @@ private fun ReviewUploadCard(
     body: String,
     existingFeedback: String,
     saveLabel: String,
+    onOpenMedia: (() -> Unit)?,
     onSaveFeedback: suspend (String) -> Boolean
 ) {
     val scope = rememberCoroutineScope()
@@ -276,6 +285,7 @@ private fun ReviewUploadCard(
             Text(title, fontWeight = FontWeight.SemiBold)
             Text(subtitle, style = MaterialTheme.typography.labelSmall, color = MaterialTheme.colorScheme.primary)
             Text(body, style = MaterialTheme.typography.bodySmall)
+            if (onOpenMedia != null) TextButton(onClick = onOpenMedia) { Text("Open attachment") }
             OutlinedTextField(
                 value = feedbackInput,
                 onValueChange = {
