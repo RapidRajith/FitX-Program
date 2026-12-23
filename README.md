@@ -1,4 +1,4 @@
-# FitX-Program (Kotlin Android + Supabase)
+# FitX Program
 
 A coaching-hierarchy fitness platform where an **Admin (Fitness Influencer)** runs the program, manages **Coaches** working under them, and each Coach manages assigned **Clients** (identified by unique **Client IDs** such as `FX-CL-1001`) with **1-on-1 coaching sessions**, **4 / 8 / 12-week training plans**, and **daily gym training & food intake uploads**.
 
@@ -7,6 +7,23 @@ A coaching-hierarchy fitness platform where an **Admin (Fitness Influencer)** ru
 * [Implementation Plan](./docs/implementation_plan.md)
 * [Project Overview & Architecture](./project_overview_architecture.md)
 * [Product Requirements Document (PRD)](./product_requirements_document_prd.md)
+
+## Run the website
+
+From the repository root, run the following with Node.js 22 LTS installed.
+
+```powershell
+cd apps/web
+npm.cmd ci
+Copy-Item .env.example .env.local
+npm.cmd run dev
+```
+
+Set `VITE_SUPABASE_URL` and `VITE_SUPABASE_PUBLISHABLE_KEY` in `.env.local` before starting Vite to enable sign-in with existing FitX accounts. Open [the local website](http://localhost:5173). The site opens in demo mode for preview and uses the existing Supabase schema, accounts, and role policies after sign-in.
+
+The client dashboard shows a 12-week workout calendar. Each filled dot represents a day with at least one logged gym session. Select a dot to see the workouts logged that day.
+
+Run `npm.cmd run build` to produce the static website in `apps/web/dist`.
 
 ---
 

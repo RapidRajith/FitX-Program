@@ -1,0 +1,40 @@
+{
+  "version": 1,
+  "project": {
+    "name": "FitX-Program",
+    "productType": "Mobile-first fitness coaching website",
+    "stack": ["React", "Vite", "Supabase"]
+  },
+  "sources": {
+    "tokens": ["apps/web/src/styles.css"],
+    "components": [],
+    "assets": [],
+    "instructions": []
+  },
+  "design": {
+    "colorMode": "dark and light",
+    "colors": {},
+    "typography": {},
+    "spacing": {},
+    "radius": {},
+    "shadows": {},
+    "motion": {},
+    "density": "unknown"
+  },
+  "components": {
+    "installed": [],
+    "preferredPrimitives": [],
+    "patterns": []
+  },
+  "constraints": {
+    "must": [],
+    "avoid": []
+  },
+  "decisions": [
+    "Use neo-brutalism across both themes with solid color blocks, bold outlines, compact corners, and hard offset shadows.",
+    "Use FitX orange for primary actions and workout days. Keep logged, rest, selected, and future days distinguishable on the workout calendar.",
+    "Use a split color and monochrome photo treatment for the featured training card."
+  ],
+  "evidence": [],
+  "generatedAt": "2026-12-23T09:58:49.509Z"
+}
