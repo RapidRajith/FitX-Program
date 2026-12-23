@@ -240,7 +240,7 @@ function ClientOverview({ workspace, logs, meals, plan, setModal, navigate, demo
 function PlanCard({ plan, onAction, featured }) {
   const weeks = plan ? Math.min(plan.duration_weeks, Math.max(1, Math.floor((new Date(localDate() + 'T00:00:00') - new Date(plan.start_date + 'T00:00:00')) / 604800000) + 1)) : null
   return <article className={'plan-card ' + (featured ? 'featured' : 'panel')}>
-    {featured && <img src="/strength-training.jpg" alt="" className="plan-image" />}
+    {featured && <img src={import.meta.env.BASE_URL + 'strength-training.jpg'} alt="" className="plan-image" />}
     <div className="plan-content">
       <div className="plan-label"><span /> {plan ? 'ACTIVE TRAINING PLAN' : 'TRAINING'}</div>
       <h2>{plan?.title || 'Your next workout'}</h2>
